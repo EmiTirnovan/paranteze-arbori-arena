@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { ArrowLeft, CheckCircle2, Flame, RotateCcw, SkipForward, Trophy, XCircle } from 'lucide-react';
 import { getQuestionSet } from '../lib/questions';
@@ -6,24 +6,68 @@ import { exprEquals } from '../lib/tree';
 import { sfx } from '../lib/sound';
 import { TreeSvg } from './TreeSvg';
 import { BuilderKeypad } from './BuilderKeypad';
+import { Footer } from './Footer';
 
 interface SoloViewProps {
   onBack: () => void;
 }
 
+const SOLO_KEY = 'pa_solo_state';
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
+
+interface SavedSolo {
+  idx: number;
+  score: number;
+  streak: number;
+  correctCount: number;
+  answered: boolean;
+  isCorrect: boolean;
+  chosenOpt: number | null;
+  builderExpr: string;
+  done: boolean;
+}
+
+function loadSolo(): SavedSolo | null {
+  try {
+    const raw = sessionStorage.getItem(SOLO_KEY);
+    return raw ? (JSON.parse(raw) as SavedSolo) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const SoloView: React.FC<SoloViewProps> = ({ onBack }) => {
   const [questions] = useState(() => getQuestionSet(12));
-  const [idx, setIdx] = useState(0);
-  const [score, setScore] = useState(0);
-  const [streak, setStreak] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [answered, setAnswered] = useState(false);
-  const [isCorrect, setIsCorrect] = useState(false);
-  const [chosenOpt, setChosenOpt] = useState<number | null>(null);
-  const [builderExpr, setBuilderExpr] = useState('');
-  const [done, setDone] = useState(false);
+  const saved = useMemo(() => loadSolo(), []);
+
+  const [idx, setIdx] = useState(saved?.idx ?? 0);
+  const [score, setScore] = useState(saved?.score ?? 0);
+  const [streak, setStreak] = useState(saved?.streak ?? 0);
+  const [correctCount, setCorrectCount] = useState(saved?.correctCount ?? 0);
+  const [answered, setAnswered] = useState(saved?.answered ?? false);
+  const [isCorrect, setIsCorrect] = useState(saved?.isCorrect ?? false);
+  const [chosenOpt, setChosenOpt] = useState<number | null>(saved?.chosenOpt ?? null);
+  const [builderExpr, setBuilderExpr] = useState(saved?.builderExpr ?? '');
+  const [done, setDone] = useState(saved?.done ?? false);
+
+  useEffect(() => {
+    try {
+      const payload: SavedSolo = {
+        idx,
+        score,
+        streak,
+        correctCount,
+        answered,
+        isCorrect,
+        chosenOpt,
+        builderExpr,
+        done,
+      };
+      sessionStorage.setItem(SOLO_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  }, [idx, score, streak, correctCount, answered, isCorrect, chosenOpt, builderExpr, done]);
 
   const q = questions[idx];
 
@@ -70,11 +114,13 @@ export const SoloView: React.FC<SoloViewProps> = ({ onBack }) => {
   };
 
   const restart = () => {
+    sessionStorage.removeItem(SOLO_KEY);
     setIdx(0);
     setScore(0);
     setStreak(0);
     setCorrectCount(0);
     setAnswered(false);
+    setIsCorrect(false);
     setChosenOpt(null);
     setBuilderExpr('');
     setDone(false);
@@ -99,6 +145,7 @@ export const SoloView: React.FC<SoloViewProps> = ({ onBack }) => {
             </button>
           </div>
         </div>
+        <Footer compact />
       </div>
     );
   }
@@ -121,87 +168,91 @@ export const SoloView: React.FC<SoloViewProps> = ({ onBack }) => {
         </div>
       </header>
 
-      <main className="player-question">
-        <div className="pq-header">
-          <span className="round-pill">
-            {idx + 1} / {questions.length}
-          </span>
-          <span className="kind-pill">{q.badge}</span>
-        </div>
-
-        <p className="pq-prompt">{q.prompt}</p>
-
-        {q.prevExpr && (
-          <div className="prev-expr-banner compact">
-            Anterior: <code>{q.prevExpr}</code>
+      <div className="mobile-content">
+        <main className="player-question">
+          <div className="pq-header">
+            <span className="round-pill">
+              {idx + 1} / {questions.length}
+            </span>
+            <span className="kind-pill">{q.badge}</span>
           </div>
-        )}
 
-        {q.displayExpr && (
-          <div className="expr-hero-box compact">
-            <code>{q.displayExpr}</code>
-          </div>
-        )}
+          <p className="pq-prompt">{q.prompt}</p>
 
-        {q.treeExpr && (
-          <TreeSvg expr={q.treeExpr} highlightNodes={q.highlightNodes} compact />
-        )}
-        {!q.treeExpr && answered && q.revealTreeExpr && (
-          <TreeSvg expr={q.revealTreeExpr} compact />
-        )}
-
-        {q.kind === 'builder' ? (
-          <BuilderKeypad
-            value={builderExpr}
-            onChange={setBuilderExpr}
-            onSubmit={handleBuilderSubmit}
-            nodes={q.keypadNodes || []}
-            disabled={answered}
-          />
-        ) : (
-          <div className="options-stack-mobile">
-            {q.options?.map((opt, optIdx) => {
-              let cls = 'opt-btn-mobile';
-              if (answered) {
-                if (optIdx === q.correctIndex) cls += ' opt-correct';
-                else if (optIdx === chosenOpt) cls += ' opt-wrong';
-                else cls += ' opt-dim';
-              }
-              return (
-                <button
-                  key={optIdx}
-                  className={cls}
-                  onClick={() => handlePick(optIdx)}
-                  disabled={answered}
-                >
-                  <span className={`opt-letter opt-l-${optIdx}`}>{OPTION_LETTERS[optIdx]}</span>
-                  <span className="opt-text mono-auto">{opt}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {answered && (
-          <div className="solo-feedback-wrap">
-            <div className={`solo-banner ${isCorrect ? 'fb-ok' : 'fb-bad'}`}>
-              {isCorrect ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
-              <span>
-                {isCorrect
-                  ? 'Corect!'
-                  : `Corect era: ${
-                      q.kind === 'builder' ? q.correctExpr : q.options?.[q.correctIndex ?? 0]
-                    }`}
-              </span>
+          {q.prevExpr && (
+            <div className="prev-expr-banner compact">
+              Anterior: <code>{q.prevExpr}</code>
             </div>
-            <div className="explanation-bar">{q.explanation}</div>
-            <button className="btn btn-primary btn-lg w-full" onClick={next}>
-              {idx + 1 >= questions.length ? 'Vezi scorul final 🏆' : 'Următoarea întrebare'}
-              <SkipForward size={18} />
-            </button>
-          </div>
-        )}
-      </main>
+          )}
+
+          {q.displayExpr && (
+            <div className="expr-hero-box compact">
+              <code>{q.displayExpr}</code>
+            </div>
+          )}
+
+          {q.treeExpr && (
+            <TreeSvg expr={q.treeExpr} highlightNodes={q.highlightNodes} compact />
+          )}
+          {!q.treeExpr && answered && q.revealTreeExpr && (
+            <TreeSvg expr={q.revealTreeExpr} compact />
+          )}
+
+          {q.kind === 'builder' ? (
+            <BuilderKeypad
+              value={builderExpr}
+              onChange={setBuilderExpr}
+              onSubmit={handleBuilderSubmit}
+              nodes={q.keypadNodes || []}
+              disabled={answered}
+            />
+          ) : (
+            <div className="options-stack-mobile">
+              {q.options?.map((opt, optIdx) => {
+                let cls = 'opt-btn-mobile';
+                if (answered) {
+                  if (optIdx === q.correctIndex) cls += ' opt-correct';
+                  else if (optIdx === chosenOpt) cls += ' opt-wrong';
+                  else cls += ' opt-dim';
+                }
+                return (
+                  <button
+                    key={optIdx}
+                    className={cls}
+                    onClick={() => handlePick(optIdx)}
+                    disabled={answered}
+                  >
+                    <span className={`opt-letter opt-l-${optIdx}`}>{OPTION_LETTERS[optIdx]}</span>
+                    <span className="opt-text mono-auto">{opt}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {answered && (
+            <div className="solo-feedback-wrap">
+              <div className={`solo-banner ${isCorrect ? 'fb-ok' : 'fb-bad'}`}>
+                {isCorrect ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
+                <span>
+                  {isCorrect
+                    ? 'Corect!'
+                    : `Corect era: ${
+                        q.kind === 'builder' ? q.correctExpr : q.options?.[q.correctIndex ?? 0]
+                      }`}
+                </span>
+              </div>
+              <div className="explanation-bar">{q.explanation}</div>
+              <button className="btn btn-primary btn-lg w-full" onClick={next}>
+                {idx + 1 >= questions.length ? 'Vezi scorul final 🏆' : 'Următoarea întrebare'}
+                <SkipForward size={18} />
+              </button>
+            </div>
+          )}
+        </main>
+      </div>
+
+      <Footer compact />
     </div>
   );
 };

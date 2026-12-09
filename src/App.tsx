@@ -4,28 +4,46 @@ import { HostView } from './components/HostView';
 import { PlayerView } from './components/PlayerView';
 import { SoloView } from './components/SoloView';
 import { TreeSvg } from './components/TreeSvg';
+import { Footer } from './components/Footer';
 
 type Mode = 'home' | 'host' | 'player' | 'solo';
 
-export const App: React.FC = () => {
-  const [mode, setMode] = useState<Mode>('home');
-  const [urlRoom, setUrlRoom] = useState('');
+const MODE_KEY = 'pa_active_mode';
 
-  // Auto-open Player Join when scanning a QR code with ?room=XXXXX
+function getInitialModeAndRoom(): { mode: Mode; room: string } {
+  const params = new URLSearchParams(window.location.search);
+  const roomParam = params.get('room')?.trim().toUpperCase() || '';
+  if (roomParam) {
+    return { mode: 'player', room: roomParam };
+  }
+  const savedMode = sessionStorage.getItem(MODE_KEY) as Mode | null;
+  if (savedMode === 'host' || savedMode === 'player' || savedMode === 'solo') {
+    return { mode: savedMode, room: '' };
+  }
+  return { mode: 'home', room: '' };
+}
+
+export const App: React.FC = () => {
+  const initial = getInitialModeAndRoom();
+  const [mode, setMode] = useState<Mode>(initial.mode);
+  const [urlRoom, setUrlRoom] = useState<string>(initial.room);
+
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const room = params.get('room');
-    if (room && room.trim().length > 0) {
-      setUrlRoom(room.trim().toUpperCase());
-      setMode('player');
+    if (mode === 'home') {
+      sessionStorage.removeItem(MODE_KEY);
+    } else {
+      sessionStorage.setItem(MODE_KEY, mode);
     }
-  }, []);
+  }, [mode]);
 
   const goHome = () => {
-    // Clean ?room= param when navigating back home
     if (window.location.search) {
       window.history.replaceState({}, '', window.location.pathname);
     }
+    sessionStorage.removeItem(MODE_KEY);
+    sessionStorage.removeItem('pa_host_state');
+    sessionStorage.removeItem('pa_player_session');
+    sessionStorage.removeItem('pa_solo_state');
     setUrlRoom('');
     setMode('home');
   };
@@ -94,10 +112,7 @@ export const App: React.FC = () => {
           </button>
         </div>
 
-        <footer className="home-footer">
-          <span>Construit pentru ora de Informatică · Clasa a XI-a</span>
-          <span>Funcționează 100% în browser (GitHub Pages)</span>
-        </footer>
+        <Footer />
       </div>
     </div>
   );

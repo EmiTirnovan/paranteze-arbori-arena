@@ -332,6 +332,45 @@ code {
   color: var(--ink-muted);
 }
 
+.app-footer {
+  margin-top: auto;
+  padding: 1.2rem 1.4rem 1.4rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.home-shell .app-footer {
+  margin-top: 2.5rem;
+  padding-inline: 0;
+}
+
+.app-footer-compact {
+  padding: 0.9rem 0.5rem 0.6rem;
+  font-size: 0.78rem;
+}
+
+.footer-sep {
+  opacity: 0.5;
+}
+
+.host-content,
+.mobile-content {
+  flex: 1;
+}
+
+.qr-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
 /* ==================== TREE SVG ==================== */
 .tree-svg-wrap {
   width: 100%;
